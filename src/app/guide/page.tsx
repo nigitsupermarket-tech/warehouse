@@ -20,7 +20,7 @@ export default function GuideCentre() {
   return (
     <>
       <PageHeader crumb="Help" title="Guide centre" sub={`You are signed in as ${roleLabel(ctx)}. Guides only describe what your role can do.`}
-        actions={<Button onClick={() => ask("/welcome")}><PlayCircle className="h-4 w-4" />Start the welcome tour</Button>} />
+        actions={<><Button variant="ghost" onClick={() => router.push("/guide/dashboard/")}>Dashboard explained</Button><Button onClick={() => ask("/welcome")}><PlayCircle className="h-4 w-4" />Start the welcome tour</Button></>} />
       <Card className="mb-4 p-4">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={off} onChange={(e) => toggle(e.target.checked)} />Don’t open guides automatically on a page’s first visit (the ? button still works)</label>
       </Card>

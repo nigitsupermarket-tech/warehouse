@@ -1,4 +1,5 @@
 "use client";
+import { Paged } from "@/components/Pagination";
 import { useState } from "react";
 import { Check, X } from "lucide-react";
 import { get, post, wh } from "@/lib/api";
@@ -34,7 +35,7 @@ export default function Approvals() {
         <div className="flex items-center gap-3 border-b border-line/40 px-5 py-3"><span className="label">Show</span>
           <Select className="!w-auto" value={status.v} onChange={(e) => setStatus({ v: e.target.value })}><option value="PENDING">Waiting / failed</option><option value="APPROVED">Approved & applied</option><option value="REJECTED">Rejected</option><option value="">All</option></Select></div>
         {loading && !data ? <Spinner /> : error ? <div className="p-4"><ErrorBox text={error} retry={reload} /></div> : !data?.length ? <p className="py-12 text-center text-sm text-outline">Nothing here.</p> : (
-          <ul className="divide-y divide-line/30">{data.map((a) => (
+          <Paged rows={data} resetKey={status.v}>{(rows) => <ul className="divide-y divide-line/30">{rows.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
               <div className="min-w-0"><div className="flex items-center gap-2"><Badge tone="blue">{ACTIONS[a.action] ?? a.action}</Badge><StatusBadge s={a.status} /></div>
                 <p className="mt-1 font-medium">{a.summary}</p>
@@ -42,7 +43,7 @@ export default function Approvals() {
                 {a.verifiedByName && <p className="text-xs text-blue-700">Checked by {a.verifiedByName}{a.verifyNote ? ` — ${a.verifyNote}` : ""}</p>}
                 <p className="text-xs text-outline">{a.requestedByName} ({a.requestedByRole}) · {fmtDateTime(a.createdAt)}{a.reviewedByName ? ` · ${a.status.toLowerCase()} by ${a.reviewedByName}` : ""}{a.reviewNote ? ` — “${a.reviewNote}”` : ""}</p></div>
               <div className="flex flex-wrap gap-2"><Button variant="ghost" size="sm" onClick={() => setView(a)}>Details</Button>{["PENDING", "FAILED"].includes(a.status) && canDecide(a) && <><Button variant="ghost" size="sm" onClick={() => setDlg({ a, approve: false })}><X className="h-4 w-4" />Reject</Button><Button size="sm" onClick={() => setDlg({ a, approve: true })}><Check className="h-4 w-4" />{a.status === "FAILED" ? "Retry" : "Approve"}</Button></>}</div>
-            </li>))}</ul>
+            </li>))}</ul>}</Paged>
         )}
       </Card>
       <Modal wide open={!!view} onClose={() => setView(null)} title="Request details" footer={<Button variant="ghost" onClick={() => setView(null)}>Close</Button>}>

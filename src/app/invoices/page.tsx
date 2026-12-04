@@ -1,4 +1,5 @@
 "use client";
+import { Paged } from "@/components/Pagination";
 import Link from "next/link";
 import { useState } from "react";
 import { Plus } from "lucide-react";
@@ -21,14 +22,14 @@ export default function Invoices() {
         <div className="flex items-center gap-3 border-b border-line/40 px-5 py-3"><span className="label">Status</span>
           <Select className="!w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>{["", "DRAFT", "PENDING_APPROVAL", "APPROVED", "DISPATCHED", "PARTIALLY_RECEIVED", "RECEIVED", "CLOSED", "REJECTED", "CANCELLED"].map((s) => <option key={s} value={s}>{s ? s.replace(/_/g, " ") : "All"}</option>)}</Select></div>
         {loading && !data ? <Spinner /> : error ? <div className="p-4"><ErrorBox text={error} retry={reload} /></div> : (
-          <Table head={["Invoice", "From", "To", { t: "Lines", right: true }, { t: "Total", right: true }, "Status"]} empty={!data?.length}>
-            {(data ?? []).map((i) => (
+          <Paged rows={data ?? []} resetKey={status}>{(rows) => <Table head={["Invoice", "From", "To", { t: "Lines", right: true }, { t: "Total", right: true }, "Status"]} empty={!data?.length}>
+            {rows.map((i) => (
               <tr key={i.id} className="hover:bg-surface-low">
                 <Td><Link className="font-semibold text-primary hover:underline" href={`/invoices/view/?id=${i.id}`}>{i.invoiceNo}</Link><span className="block text-xs text-outline">{fmtDate(i.createdAt)} · {i.createdByName}</span></Td>
                 <Td>{i.fromName}</Td><Td>{i.toName}</Td><Td right>{i.items.length}</Td><Td right className="font-semibold">{naira(i.totalNgn)}</Td><Td><StatusBadge s={i.status} /></Td>
               </tr>
             ))}
-          </Table>
+          </Table>}</Paged>
         )}
       </Card>
     </>

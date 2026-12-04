@@ -1,4 +1,5 @@
 "use client";
+import { Paged } from "@/components/Pagination";
 import Link from "next/link";
 import { useState } from "react";
 import { Plus } from "lucide-react";
@@ -25,15 +26,15 @@ export default function POList() {
           <Select className="!w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>{STATUSES.map((s) => <option key={s} value={s}>{s ? s.replace(/_/g, " ") : "All"}</option>)}</Select>
         </div>
         {loading && !data ? <Spinner /> : error ? <div className="p-4"><ErrorBox text={error} retry={reload} /></div> : (
-          <Table head={["PO", "Supplier", "Destination", { t: "Lines", right: true }, { t: "Pieces", right: true }, "Expected", "Status"]} empty={!data?.length}>
-            {(data ?? []).map((p) => (
+          <Paged rows={data ?? []} resetKey={status}>{(rows) => <Table head={["PO", "Supplier", "Destination", { t: "Lines", right: true }, { t: "Pieces", right: true }, "Expected", "Status"]} empty={!data?.length}>
+            {rows.map((p) => (
               <tr key={p.id} className="hover:bg-surface-low">
                 <Td><Link className="font-semibold text-primary hover:underline" href={`/purchase-orders/view/?id=${p.id}`}>{p.poNumber}</Link><span className="block text-xs text-outline">{fmtDate(p.createdAt)} · {p.createdByName}</span></Td>
                 <Td>{p.supplierName}<span className="block text-xs text-outline">{p.currency}</span></Td><Td>{p.destinationName ?? "—"}</Td>
                 <Td right>{p.itemCount}</Td><Td right>{qty(p.pieces)}</Td><Td>{fmtDate(p.expectedDate)}</Td><Td><StatusBadge s={p.status} /></Td>
               </tr>
             ))}
-          </Table>
+          </Table>}</Paged>
         )}
       </Card>
     </>

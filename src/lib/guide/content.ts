@@ -140,11 +140,19 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
-    route: "/invoices", title: "Stock invoices", summary: "Sending stock to the supermarket or restaurant.", version: 1,
+    route: "/invoices", title: "Stock invoices", summary: "Sending stock to the supermarket or restaurant.", version: 2,
     steps: [
       { id: "i1", target: T.title, title: "Dispatches to outlets", body: "A stock invoice moves goods out of the warehouse to a customer or outlet." },
-      { id: "i2", target: T.content, title: "Where the stock goes", body: "Approved supermarket invoices deduct warehouse stock and add to the store's own stock. Restaurant and other customers keep their own stock, so only the warehouse is deducted." },
+      { id: "i2", target: T.content, title: "Where the stock goes", body: "Supermarket invoices deduct warehouse stock and add to the store’s own stock when approved. Restaurant invoices work in steps: approved, then you confirm dispatch when the goods physically leave (that is when warehouse stock goes down), then the restaurant counts them in. The two stock records stay separate." },
       { id: "i3", target: T.actions, title: "Create one", body: (c) => moves(c) ? asks(c, "Create and approve in one step. Stock is taken earliest-expiry first and never goes below zero.", "Create the invoice and submit. The owner approves before warehouse stock is deducted.") : "You can view invoices; creating them is for warehouse staff.", show: (c) => moves(c) },
+    ],
+  },
+  {
+    route: "/transfers", title: "Restaurant transfers", summary: "What is out with the restaurant and what did not match.", version: 1,
+    steps: [
+      { id: "t1", target: T.title, title: "Goods on the way to the restaurant", body: "This page follows every invoice sent to the restaurant from dispatch to the restaurant counting it in." },
+      { id: "t2", target: T.content, title: "Three views", body: "On the way: dispatched but not fully counted in, with how many days it has been out. Differences: shortages, damage and wrong items the restaurant reported. All transfers: every restaurant invoice and who prepared, approved and dispatched it." },
+      { id: "t3", target: T.content, title: "Settling a difference", body: (c) => owner(c) ? "Open a difference and choose how it ended: accepted, credit due, resend, written off or returned, with a note. Nothing moves stock by itself." : "Differences are settled by the owner. You can see their status here." },
     ],
   },
   {

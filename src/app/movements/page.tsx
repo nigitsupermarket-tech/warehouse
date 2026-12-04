@@ -1,4 +1,5 @@
 "use client";
+import { Paged } from "@/components/Pagination";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { download, get, wh } from "@/lib/api";
@@ -39,8 +40,8 @@ export default function Movements() {
           <Input type="date" aria-label="To date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
         </div>
         {loading && !data ? <Spinner /> : error ? <div className="p-4"><ErrorBox text={error} retry={reload} /></div> : (
-          <Table head={["Ref", "When", "Type", "Product", "Lot", "From → To", { t: "Qty", right: true }, "By"]} empty={!data?.length}>
-            {(data ?? []).map((m) => (
+          <Paged rows={data ?? []} resetKey={key}>{(rows) => <Table head={["Ref", "When", "Type", "Product", "Lot", "From → To", { t: "Qty", right: true }, "By"]} empty={!data?.length}>
+            {rows.map((m) => (
               <tr key={m.id} className="cursor-pointer hover:bg-surface-low" onClick={() => { setSel(m); setWhy(""); }}>
                 <Td className="num text-xs">{m.movementNo}</Td><Td className="whitespace-nowrap text-xs">{fmtDateTime(m.createdAt)}</Td>
                 <Td><Badge tone={TYPES[m.type]?.tone ?? "gray"}>{TYPES[m.type]?.label ?? m.type}</Badge></Td>
@@ -49,7 +50,7 @@ export default function Movements() {
                 <Td right className={m.qty < 0 ? "font-semibold text-error" : "font-semibold text-primary"}>{m.qty > 0 ? "+" : ""}{qty(m.qty)}</Td><Td className="text-xs">{m.performedByName}</Td>
               </tr>
             ))}
-          </Table>
+          </Table>}</Paged>
         )}
       </Card>
       <Modal open={!!sel} onClose={() => setSel(null)} title={sel ? `Movement ${sel.movementNo}` : ""}

@@ -1,4 +1,5 @@
 "use client";
+import { Paged } from "@/components/Pagination";
 import { useState } from "react";
 import { get, post, wh } from "@/lib/api";
 import { useLoad } from "@/lib/useLoad";
@@ -29,13 +30,13 @@ export default function Deliveries() {
         <div className="flex items-center gap-3 border-b border-line/40 px-5 py-3"><span className="label">Show</span>
           <Select className="!w-auto" value={status} onChange={(e) => setStatus(e.target.value)}><option value="PENDING">Waiting to be checked</option><option value="VERIFIED">Checked, awaiting owner</option><option value="RECEIVED">Received</option><option value="REJECTED">Rejected</option><option value="CANCELLED">Cancelled</option><option value="">All</option></Select></div>
         {loading && !data ? <Spinner /> : error ? <div className="p-4"><ErrorBox text={error} retry={reload} /></div> : !data?.length ? <p className="py-12 text-center text-sm text-outline">No deliveries here.</p> : (
-          <ul className="divide-y divide-line/30">{data.map((x) => (
+          <Paged rows={data} resetKey={status}>{(rows) => <ul className="divide-y divide-line/30">{rows.map((x) => (
             <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
               <div><div className="flex items-center gap-2"><b>{x.grnNo}</b><StatusBadge s={x.status} />{x.discrepancyPieces > 0 && <Badge tone="amber">count differed by {x.discrepancyPieces}</Badge>}</div>
                 <p className="text-sm">{x.poNumber} · {x.deliveryRef || "no supplier note"} · {qty(x.lines.reduce((s, l) => s + l.pieces, 0))} pieces into {x.locationName}</p>
                 <p className="text-xs text-outline">Recorded by {x.createdByName} · {fmtDateTime(x.createdAt)}{x.verifiedByName ? ` · checked by ${x.verifiedByName}` : ""}</p></div>
               {x.status === "PENDING" && me.policy.canVerify && x.createdByName !== me.name && <Button size="sm" onClick={() => open(x)}>Check delivery</Button>}
-            </li>))}</ul>)}
+            </li>))}</ul>}</Paged>)}
       </Card>
       <Modal open={!!g} onClose={() => setG(null)} title={g ? `Check ${g.grnNo}` : ""} footer={<><Button variant="ghost" onClick={() => setG(null)}>Back</Button><Button loading={busy} onClick={verify}>Confirm count</Button></>}>
         {g && <div className="space-y-3"><p className="text-sm">Count what is physically on the pallet and enter it beside what was recorded.</p>
