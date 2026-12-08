@@ -55,11 +55,19 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
-    route: "/dashboard", title: "Dashboard", summary: "What needs attention today.", version: 1,
+    route: "/dashboard", title: "Dashboard", summary: "What needs attention today, block by block.", version: 2,
     steps: [
-      { id: "d1", target: T.title, title: "Your day at a glance", body: (c) => owner(c) ? "Start here each morning: requests waiting for you, stock that is expiring, and recent activity." : "A summary of stock and what is happening. Numbers are read-only; go to the page named on each card to act." },
-      { id: "d2", target: T.content, title: "Cards and charts", body: "Each card opens the page behind it. Expiring stock is highlighted so it can be sold or moved before it is lost." },
-      { id: "d3", target: "nav:/approvals", title: "Approvals", body: (c) => owner(c) ? "Open this when the number shows. Every request lists exactly what will change before you accept." : "Open this to see the state of your own requests: waiting, applied, failed or rejected.", show: () => true },
+      { id: "d1", target: T.title, title: "Your day at a glance", body: (c) => owner(c) ? "Start here each morning: what needs attention, requests waiting for you, stock that is expiring, and recent activity." : "A summary of stock and what is happening. Numbers are read-only; go to the page named on each block to act." },
+      { id: "d2", target: "block:attention", title: "Needs attention", body: "Coloured lines appear here when something needs action: expired or expiring stock, low stock, approvals waiting. Click one to open the page that fixes it. When nothing needs action this strip is not shown.", show: () => true },
+      { id: "d3", target: "block:tiles", title: "Headline numbers", body: (c) => `Pieces in the warehouse${c.policy.canSeeCosts ? ", their landed value (supplier cost plus freight, duty and other charges)" : ""}, how much is expiring soon, and how many requests are waiting for approval.` },
+      { id: "d4", target: "block:move", title: "Stock movement", body: "Goods in and goods out per day for the last 30 days. Tall out-bars with short in-bars mean stock is being drawn down." },
+      { id: "d5", target: "block:expiry", title: "Expiry outlook", body: "How much stock expires in the coming weeks, split by how soon. The nearest band is what to sell, send or write off first; the oldest expiry always leaves first." },
+      { id: "d6", target: "block:loc", title: "Where stock sits", body: "Stock by location, by category and the top products. A location with a very large share is a risk; a top product that barely moves may be over-bought." },
+      { id: "d7", target: "block:sent", title: "Sent to outlets", body: "What left the warehouse for the store and the restaurant, month by month. Restaurant goods count when you confirm dispatch, not when the invoice is approved." },
+      { id: "d8", target: "block:po", title: "Purchase orders", body: "Orders to suppliers by stage. An order stuck at “ordered” is a late delivery." },
+      { id: "d9", target: "block:approvals", title: "Waiting for approval", body: (c) => owner(c) ? "What needs your decision, by type. Open Approvals when the number shows; every request lists exactly what will change before you accept." : "What is waiting for the owner, by type. Open Approvals to see where your own requests stand: waiting, applied, failed or rejected." },
+      { id: "d10", target: "block:activity", title: "Recent activity", body: "The latest changes: who, what and when. The Activity log has the full history.", show: (c) => !!c.policy.canViewActivity },
+      { id: "d11", target: "nav:/approvals", title: "Approvals", body: (c) => owner(c) ? "Open this when the number shows." : "Open this to see the state of your own requests." },
     ],
   },
   {

@@ -16,8 +16,8 @@ export function Button({ variant = "primary", size = "md", loading, className, c
   );
 }
 
-export const Card = ({ className, children }: { className?: string; children: ReactNode }) =>
-  <div className={cx("rounded-2xl bg-card shadow-card border border-gray-100", className)}>{children}</div>;
+export const Card = ({ className, children, guide }: { className?: string; children: ReactNode; /** names this card for the in-app tour */ guide?: string }) =>
+  <div data-guide={guide} className={cx("rounded-2xl bg-card shadow-card border border-gray-100", className)}>{children}</div>;
 
 export function PageHeader({ crumb, title, sub, actions }: { crumb?: string; title: string; sub?: string; actions?: ReactNode }) {
   return (

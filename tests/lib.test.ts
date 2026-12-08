@@ -156,7 +156,7 @@ assert.equal(shouldAutoStart(readSeen(gst, "u1"), dash, false), true, "first vis
 markSeen(gst, "u1", dash);
 assert.equal(shouldAutoStart(readSeen(gst, "u1"), dash, false), false, "closing it means it does not return");
 assert.equal(shouldAutoStart(readSeen(gst, "u2"), dash, false), true, "another person still sees it");
-assert.equal(shouldAutoStart(readSeen(gst, "u1"), { ...dash, version: 2 }, false), true, "a newer version is shown again");
+assert.equal(shouldAutoStart(readSeen(gst, "u1"), { ...dash, version: dash.version + 1 }, false), true, "a newer version is shown again");
 assert.equal(shouldAutoStart({}, dash, true), false, "muted people are never interrupted");
 setMuted(gst, "u1", true); assert.equal(isMuted(gst, "u1"), true); setMuted(gst, "u1", false); assert.equal(isMuted(gst, "u1"), false);
 assert.deepEqual(readSeen({ getItem: () => "{broken", setItem() {} }, "u"), {}, "a corrupt store is ignored");
