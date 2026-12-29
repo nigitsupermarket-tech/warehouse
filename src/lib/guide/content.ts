@@ -79,10 +79,12 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
-    route: "/purchase-orders/edit", title: "Writing a purchase order", summary: "Items, currency, charges and attachments.", version: 1,
+    route: "/purchase-orders/edit", title: "Writing a purchase order", summary: "Items, currency per item, charges and attachments.", version: 2,
     show: (c) => !!c.policy.canEditPOs,
     steps: [
       { id: "pe1", target: T.title, title: "Build the order", body: "Choose the supplier and currency, then add items by name, SKU or barcode. Cost is per piece; units (cartons etc.) convert to pieces automatically." },
+      { id: "pe1b", target: T.content, title: "Currency per item", body: "Each item and each charge has its own currency, chosen from the currencies in Exchange Rates. The naira figure is worked out from that currency's rate, locked when you save, and the true cost at the bottom adds everything up in naira. If a currency has no rate yet, add it under Exchange Rates first." },
+      { id: "pe1c", target: T.actions, title: "Import an invoice or spreadsheet", show: (c) => !!c.policy.canImportInvoice, body: "Only the owner sees Import invoice. Upload a supplier PDF (with real text, not a scan) or any spreadsheet. Lines are matched to products you already have, and the supplier is recognised, so nothing is duplicated. Check each line, set a category for new products (their SKU is made automatically), then add the lines to the order. New product creates a single product without leaving the order." },
       { id: "pe2", target: T.content, title: "Charges and documents", body: "Add freight, customs and similar charges and attach the supplier invoice or receipts. If an admin made a document mandatory in Settings you cannot submit without it." },
       { id: "pe3", target: T.actions, title: "Submit", body: (c) => asks(c, "Saving as a draft keeps it private. Submitting makes it approved immediately because you are the owner.", "Save as draft while you are still working. Submit sends it to the owner, who approves it from the app or from their email.") },
     ],
@@ -211,7 +213,7 @@ export const GUIDES: Guide[] = [
   },
   {
     route: "/suppliers", title: "Suppliers", summary: "Who you buy from.", version: 1,
-    steps: [{ id: "su1", target: T.title, title: "Suppliers", body: "Name, currency and contact. A supplier's default currency is pre-selected on new orders." }, { id: "su2", target: T.actions, title: "Add a supplier", body: (c) => c.policy.canEditPOs ? "Add one here or while writing an order." : "You can view suppliers.", show: (c) => !!c.policy.canEditPOs }],
+    steps: [{ id: "su1", target: T.title, title: "Suppliers", body: "Only the owner sees and manages suppliers. Name, currency (from Exchange Rates) and contact. A supplier's default currency is pre-selected on new orders." }, { id: "su2", target: T.actions, title: "Add a supplier", body: (c) => c.policy.canEditPOs ? "Add one here or while writing an order." : "You can view suppliers.", show: (c) => !!c.policy.canEditPOs }],
   },
   {
     route: "/routes", title: "Routes & consignments", summary: "Where each order ships from and to.", version: 1,

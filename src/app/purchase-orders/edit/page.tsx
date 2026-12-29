@@ -1,10 +1,11 @@
 "use client";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Trash2 } from "lucide-react";
+import { FileUp, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { get, post, put, wh, MASTER_TTL } from "@/lib/api";
-import { SupplierQuick, RouteQuick } from "@/components/QuickCreate";
+import { SupplierQuick, RouteQuick, ProductQuick } from "@/components/QuickCreate";
+import { InvoiceImport, ImportResult } from "@/components/InvoiceImport";
 import { useLoad } from "@/lib/useLoad";
 import { friendlyError } from "@/lib/errors";
 import { useAuth } from "@/store/auth";
@@ -38,7 +39,7 @@ function Editor() {
 
   const [supplierId, setSupplierId] = useState(""); const [supplierName, setSupplierName] = useState("");
   const [currency, setCurrency] = useState("NGN"); const [rate, setRate] = useState<string>("1"); const [rateId, setRateId] = useState(""); const [routeId, setRouteId] = useState("");
-  const [newSupplier, setNewSupplier] = useState(false); const [newRoute, setNewRoute] = useState(false);
+  const [newSupplier, setNewSupplier] = useState(false); const [newRoute, setNewRoute] = useState(false); const [newProduct, setNewProduct] = useState(false); const [importOpen, setImportOpen] = useState(false);
   const [extra, setExtra] = useState<{ suppliers: Supplier[]; routes: Route[] }>({ suppliers: [], routes: [] });
   const [destinationId, setDestinationId] = useState(""); const [expectedDate, setExpectedDate] = useState("");
   const [originNote, setOriginNote] = useState(""); const [notes, setNotes] = useState(""); const [unitDisplay, setUnitDisplay] = useState<"ITEM" | "GROUP">("ITEM");
@@ -58,6 +59,14 @@ function Editor() {
   const pickable = [...currencies, ...(apiMode ? CURRENCIES.map((c) => c.code).filter((c) => !currencies.includes(c)) : [])];
   const signOf = (cur: string) => (cur === "NGN" ? "₦" : symbolFor(cur, (d?.rates ?? []).find((r) => r.currency === cur && r.symbol)?.symbol));
   const sign = signOf(currency);
+  // NGN per 1 unit of any currency: the PO's own (as picked above), otherwise that currency's default in Exchange Rates.
+  const rateOf = (cur: string): number | undefined => (cur === "NGN" ? 1 : cur === currency ? (num(rate) > 0 ? num(rate) : undefined) : defaultRate(cur));
+  // A line or surcharge in a currency with no rate can only be saved in API mode, where the rate is fetched on save.
+  const rateMissing = (cur: string) => cur !== "NGN" && !rateOf(cur) && !apiMode;
+  const curOf = (i: POItem) => i.currency || currency;
+  // Surcharges are always converted by the rate their own currency has in Exchange Rates; nothing is typed by hand.
+  const surWithNgn = useMemo(() => surcharges.map((s) => ({ ...s, rateNgn: rateOf(s.currency) ?? null, amountNgn: Math.round(num(s.amount) * (rateOf(s.currency) ?? 0) * 100) / 100 })), [surcharges, rate, currency, d]); // eslint-disable-line react-hooks/exhaustive-deps
+  const itemsWithRate = useMemo(() => items.map((i) => ({ ...i, currency: curOf(i), rateNgn: rateOf(curOf(i)) ?? null })), [items, rate, currency, d]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!d) return;
@@ -80,38 +89,50 @@ function Editor() {
   // The creator may invoice the PO in any currency: the rate is re-taken from Exchange Rates and
   // surcharges entered in the new PO currency are re-converted to naira.
   const changeCurrency = (cur: string) => {
+    const old = currency;
     setCurrency(cur); setRateId("");
     const r = defaultRate(cur);
     setRate(r ? String(r) : "");
-    setSurcharges((a) => a.map((s) => (r && s.currency === cur ? { ...s, amountNgn: cur === "NGN" ? s.amount : Math.round(s.amount * r * 100) / 100 } : s)));
+    // Lines that were in the old PO currency follow the change; lines the person put in another currency stay as they are.
+    setItems((a) => a.map((i) => ((i.currency || old) === old ? { ...i, currency: cur } : i)));
   };
   const pickRate = (id2: string) => { setRateId(id2); const r = d?.rates.find((x) => x.id === id2); if (r) setRate(String(r.rateNgn)); };
 
   const patchItem = (i: number, p: Partial<POItem>) => setItems((a) => a.map((x, k) => (k === i ? { ...x, ...p } : x)));
-  const patchSur = (i: number, p: Partial<POSurcharge>) => setSurcharges((a) => a.map((x, k) => {
-    if (k !== i) return x;
-    const n = { ...x, ...p };
-    // amount in NGN: NGN as typed; PO currency at the PO rate; anything else stays as the user typed in the NGN box
-    if (("amount" in p || "currency" in p) && (n.currency === "NGN" || n.currency === currency)) n.amountNgn = n.currency === "NGN" ? n.amount : Math.round(n.amount * num(rate) * 100) / 100;
-    return n;
-  }));
+  const patchSur = (i: number, p: Partial<POSurcharge>) => setSurcharges((a) => a.map((x, k) => (k === i ? { ...x, ...p } : x)));
   const addRule = (rid: string) => {
     const r = d?.rules.find((x) => x.id === rid); if (!r) return;
     const amt = r.defaultAmount ?? 0;
-    setSurcharges((a) => [...a, { ruleId: r.id, name: r.name, category: r.category, method: r.method, amount: amt, currency: r.currency, amountNgn: r.currency === "NGN" ? amt : r.currency === currency ? Math.round(amt * num(rate) * 100) / 100 : 0, attachmentIds: [] }]);
+    setSurcharges((a) => [...a, { ruleId: r.id, name: r.name, category: r.category, method: r.method, amount: amt, currency: r.currency, amountNgn: 0, attachmentIds: [] }]);
   };
 
   const currentPrices = useMemo(() => prices, [prices]);
+  const addProductLine = (p: { id: string; sku: string; name: string; price?: number; unitsPerCarton?: number | null }) => {
+    if (items.some((i) => i.productId === p.id)) return toast.info("Already on this order");
+    const u = d?.units.find((x) => x.code === "PCS") ?? d?.units[0];
+    setItems((a) => [...a, { productId: p.id, sku: p.sku, name: p.name, unitTypeId: u?.id ?? null, unitName: u?.name ?? "Pcs", piecesPerUnit: u?.piecesPer ?? 1, unitQty: 1, unitCost: 0, currency, weightKg: null, volumeCbm: null }]);
+    setPrices((x) => ({ ...x, [p.id]: p.price ?? 0 }));
+  };
+  const applyImport = (r: ImportResult) => {
+    if (r.supplier && !supplierId) { setSupplierId(r.supplier.id); setSupplierName(r.supplier.name); }
+    // The order's own currency starts as the invoice's when it has a rate; each line keeps the currency it was priced in.
+    if (r.currency && r.currency !== currency && (r.currency === "NGN" || defaultRate(r.currency) || apiMode) && !items.length) { setCurrency(r.currency); setRateId(""); const dr = defaultRate(r.currency); setRate(dr ? String(dr) : ""); }
+    setItems((a) => { const ids = new Set(r.items.map((i) => i.productId)); return [...a.filter((i) => !ids.has(i.productId)), ...r.items]; });
+    if (r.fileName || r.invoiceNo) setNotes((n) => (n ? n + "\n" : "") + `Imported from ${r.invoiceNo ?? r.fileName}`);
+  };
   const needsDoc = (s: POSurcharge) => d?.rules.find((r) => r.id === s.ruleId)?.requiresDocument || d?.settings.requiredUploads.includes("SURCHARGE_RECEIPT");
 
   const body = () => ({
     supplierId: supplierId || undefined, supplierName, currency: costs ? currency : undefined, rateId: rateId || undefined, routeId: routeId || undefined, originNote: routeId ? undefined : originNote || undefined, destinationId: destinationId || undefined, expectedDate: expectedDate || undefined,
-    notes, unitDisplay, items, surcharges, attachmentIds,
+    notes, unitDisplay, items: items.map((i) => ({ ...i, currency: curOf(i) })), surcharges: surcharges.map((s) => ({ ...s, rateNgn: undefined, amountNgn: undefined })), attachmentIds,
   });
   const save = async (andOpen = true) => {
     if (!supplierId) return toast.err("Choose a supplier (or add a new one)");
     if (!items.length) return toast.err("Add at least one product");
-    if (costs && currency !== "NGN" && !defaultRate(currency) && !apiMode) return toast.err(`There is no exchange rate for ${currency}. Add one under Exchange Rates first.`);
+    if (costs) {
+      const missing = [...new Set([currency, ...items.map(curOf), ...surcharges.map((s) => s.currency)])].filter(rateMissing);
+      if (missing.length) return toast.err(`There is no exchange rate for ${missing.join(", ")}. Add it under Exchange Rates first.`);
+    }
     setSaving(true);
     try {
       const po = id ? await put<PO>(wh(`/purchase-orders/${id}`), body()) : await post<PO>(wh("/purchase-orders"), body());
@@ -144,12 +165,12 @@ function Editor() {
       </Card>
 
       <Card className="mb-6 p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Products</h2><div className="w-full sm:w-96"><ProductPicker onPick={(p) => {
-          if (items.some((i) => i.productId === p.id)) return toast.info("Already on this order");
-          const u = d.units.find((x) => x.code === "PCS") ?? d.units[0];
-          setItems((a) => [...a, { productId: p.id, sku: p.sku, name: p.name, unitTypeId: u?.id ?? null, unitName: u?.name ?? "Pcs", piecesPerUnit: u?.piecesPer ?? 1, unitQty: 1, unitCost: 0, weightKg: null, volumeCbm: null }]);
-          setPrices((x) => ({ ...x, [p.id]: p.price ?? 0 }));
-        }} /></div></div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Products</h2>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-1 sm:justify-end">
+            <div className="w-full sm:w-80"><ProductPicker onPick={(p) => addProductLine(p)} /></div>
+            {me.policy.canImportInvoice && <Button variant="soft" onClick={() => setNewProduct(true)}><Plus className="h-4 w-4" />New product</Button>}
+            {me.policy.canImportInvoice && costs && <Button variant="soft" onClick={() => setImportOpen(true)}><FileUp className="h-4 w-4" />Import invoice</Button>}
+          </div></div>
         {!items.length ? <p className="py-8 text-center text-sm text-outline">Search above to add the first product.</p> : (
           <div className="space-y-3">
             {items.map((i, k) => (
@@ -160,7 +181,9 @@ function Editor() {
                   <Field label="Unit type"><Select value={i.unitTypeId ?? ""} onChange={(e) => { const u = d.units.find((x) => x.id === e.target.value); patchItem(k, { unitTypeId: u?.id ?? null, unitName: u?.name ?? "Pcs", piecesPerUnit: u?.piecesPer ?? i.piecesPerUnit }); }}><option value="">Pieces</option>{d.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select></Field>
                   <Field label="Pieces / unit"><Input type="number" min="0" step="any" value={i.piecesPerUnit} onChange={(e) => patchItem(k, { piecesPerUnit: num(e.target.value) })} /></Field>
                   <Field label={`Qty (${i.unitName})`}><Input type="number" min="0" step="any" value={i.unitQty} onChange={(e) => patchItem(k, { unitQty: num(e.target.value) })} /></Field>
-                  {costs && <Field label={`Cost / piece (${sign} ${currency})`} hint={currency !== "NGN" && num(rate) > 0 && num(i.unitCost) > 0 ? `≈ ${money(num(i.unitCost) * num(rate), "NGN")} each` : undefined}><Input type="number" min="0" step="any" value={i.unitCost} onChange={(e) => patchItem(k, { unitCost: num(e.target.value) })} /></Field>}
+                  {costs && <Field label="Currency" hint={rateMissing(curOf(i)) ? "No exchange rate yet" : curOf(i) !== "NGN" ? `₦${(rateOf(curOf(i)) ?? 0).toLocaleString()} per 1 ${curOf(i)}` : "Naira"}><Select value={curOf(i)} onChange={(e) => patchItem(k, { currency: e.target.value })}>{[...new Set([...pickable, curOf(i)])].map((c) => <option key={c} value={c}>{c} · {signOf(c)}</option>)}</Select></Field>}
+                  {costs && <Field label={`Cost / ${i.unitName.toLowerCase()} (${signOf(curOf(i))})`} hint={i.piecesPerUnit > 1 ? "Worked out from the cost per piece" : undefined}><Input type="number" min="0" step="any" value={i.unitCost ? Math.round(i.unitCost * i.piecesPerUnit * 10000) / 10000 : ""} onChange={(e) => patchItem(k, { unitCost: i.piecesPerUnit > 0 ? Math.round((num(e.target.value) / i.piecesPerUnit) * 1e6) / 1e6 : 0 })} /></Field>}
+                  {costs && <Field label={`Cost / piece (${signOf(curOf(i))})`} hint={curOf(i) !== "NGN" && rateOf(curOf(i)) && num(i.unitCost) > 0 ? `≈ ${money(num(i.unitCost) * rateOf(curOf(i))!, "NGN")} each` : undefined}><Input type="number" min="0" step="any" value={i.unitCost} onChange={(e) => patchItem(k, { unitCost: num(e.target.value) })} /></Field>}
                   <Field label="Weight / pc (kg)"><Input type="number" min="0" step="any" value={i.weightKg ?? ""} onChange={(e) => patchItem(k, { weightKg: e.target.value === "" ? null : num(e.target.value) })} /></Field>
                   <Field label="Volume / pc (cbm)"><Input type="number" min="0" step="any" value={i.volumeCbm ?? ""} onChange={(e) => patchItem(k, { volumeCbm: e.target.value === "" ? null : num(e.target.value) })} /></Field>
                 </div>
@@ -174,7 +197,7 @@ function Editor() {
         <Card className="mb-6 p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Landed cost surcharges</h2>
             <div className="flex gap-2"><Select className="!w-auto" value="" onChange={(e) => e.target.value && addRule(e.target.value)}><option value="">+ Add from rule…</option>{d.rules.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select>
-              <Button size="sm" variant="soft" onClick={() => setSurcharges((a) => [...a, { name: "", category: "OTHER", method: "VALUE", amount: 0, currency: "NGN", amountNgn: 0, attachmentIds: [] }])}><Plus className="h-3.5 w-3.5" />Custom</Button></div></div>
+              <Button size="sm" variant="soft" onClick={() => setSurcharges((a) => [...a, { name: "", category: "OTHER", method: "VALUE", amount: 0, currency, amountNgn: 0, attachmentIds: [] }])}><Plus className="h-3.5 w-3.5" />Custom</Button></div></div>
           {!surcharges.length && <p className="py-4 text-center text-sm text-outline">No surcharges. Add freight, customs or storage costs to get the true landed cost.</p>}
           <div className="space-y-3">
             {surcharges.map((s, k) => (
@@ -183,8 +206,8 @@ function Editor() {
                   <Field label="Name"><Input value={s.name} onChange={(e) => patchSur(k, { name: e.target.value })} /></Field>
                   <Field label="Spread"><Select value={s.method} onChange={(e) => patchSur(k, { method: e.target.value })}>{METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
                   <Field label="Amount"><Input type="number" min="0" step="any" value={s.amount} onChange={(e) => patchSur(k, { amount: num(e.target.value) })} /></Field>
-                  <Field label="Currency"><Input maxLength={3} value={s.currency} onChange={(e) => patchSur(k, { currency: e.target.value.toUpperCase() })} /></Field>
-                  <Field label="In naira" hint={s.currency !== "NGN" && s.currency !== currency ? "Enter the naira value" : undefined}><Input type="number" min="0" step="any" value={s.amountNgn} disabled={s.currency === "NGN" || s.currency === currency} onChange={(e) => patchSur(k, { amountNgn: num(e.target.value) })} /></Field>
+                  <Field label="Currency"><Select value={s.currency} onChange={(e) => patchSur(k, { currency: e.target.value })}>{[...new Set([...pickable, s.currency])].map((c) => <option key={c} value={c}>{c} · {signOf(c)}</option>)}</Select></Field>
+                  <Field label="In naira" hint={rateMissing(s.currency) ? "No exchange rate yet. Add one under Exchange Rates." : s.currency !== "NGN" ? `At ₦${(rateOf(s.currency) ?? 0).toLocaleString()} per 1 ${s.currency}` : undefined}><Input disabled value={surWithNgn[k] ? surWithNgn[k].amountNgn.toLocaleString("en-NG", { maximumFractionDigits: 2 }) : ""} /></Field>
                 </div>
                 <div className="mt-2 flex items-end justify-between gap-3"><div className="min-w-0 flex-1"><Upload kind="SURCHARGE_RECEIPT" label="Receipt" required={!!needsDoc(s)} value={s.attachmentIds} onChange={(ids) => patchSur(k, { attachmentIds: ids })} /></div>
                   <button aria-label="Remove" className="rounded p-1.5 text-error hover:bg-error-soft" onClick={() => setSurcharges((a) => a.filter((_, n) => n !== k))}><Trash2 className="h-4 w-4" /></button></div>
@@ -203,10 +226,12 @@ function Editor() {
         <section className="mb-6">
           <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">True cost & pricing</h2>
             <label className="flex items-center gap-2 text-sm">Markup <Input className="!w-20" type="number" min="0" step="any" value={markup} onChange={(e) => setMarkup(num(e.target.value))} /> %</label></div>
-          <LandedPanel items={items} surcharges={surcharges} rate={num(rate)} currency={currency} symbol={sign} markupPct={markup} currentPrices={currentPrices} />
+          <LandedPanel items={itemsWithRate} surcharges={surWithNgn} rate={num(rate)} currency={currency} symbol={sign} markupPct={markup} currentPrices={currentPrices} rateOf={rateOf} />
         </section>
       )}
       <SupplierQuick open={newSupplier} onClose={() => setNewSupplier(false)} currencies={currencies} onCreated={(sp) => { setExtra((x) => ({ ...x, suppliers: [...x.suppliers, sp] })); setSupplierId(sp.id); setSupplierName(sp.name); setCurrency(sp.currency); setRateId(""); const r = defaultRate(sp.currency); if (r) setRate(String(r)); }} />
+      <ProductQuick open={newProduct} onClose={() => setNewProduct(false)} onCreated={(p) => addProductLine({ id: p.id, sku: p.sku, name: p.name })} />
+      <InvoiceImport open={importOpen} onClose={() => setImportOpen(false)} suppliers={suppliers} currencies={pickable} rateOf={(c) => rateOf(c)} poCurrency={currency} onApply={applyImport} onSupplierCreated={(sp) => setExtra((x) => ({ ...x, suppliers: [...x.suppliers, sp] }))} />
       <RouteQuick open={newRoute} onClose={() => setNewRoute(false)} onCreated={(r) => { setExtra((x) => ({ ...x, routes: [...x.routes, r] })); setRouteId(r.id); }} />
       <div className="flex justify-end gap-2 pb-8"><Button variant="ghost" onClick={() => router.back()}>Cancel</Button><Button loading={saving} onClick={() => save()}>Save draft</Button></div>
     </>

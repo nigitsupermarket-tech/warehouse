@@ -46,7 +46,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
   { title: "Setup", items: [
     { href: "/locations", label: "Locations", icon: MapPin },
     { href: "/shelves", label: "Shelves & Lines", icon: LayoutGrid, show: (_p, shelving) => shelving },
-    { href: "/suppliers", label: "Suppliers", icon: Truck },
+    { href: "/suppliers", label: "Suppliers", icon: Truck, show: (p) => p.canEditPOs },
     { href: "/routes", label: "Routes & Consignments", icon: Route },
     { href: "/outlets", label: "Outlets & Customers", icon: Store, show: (p) => p.canManageOutlets || p.canMoveStock },
     { href: "/units", label: "Unit Types", icon: Ruler },

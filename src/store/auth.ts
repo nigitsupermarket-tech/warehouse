@@ -5,7 +5,7 @@ import { isAuthFailure } from "@/lib/session";
 
 export interface Policy {
   canView: boolean; canApprove: boolean; canMoveStock: boolean; canEditPOs: boolean; canEditMasterData: boolean; canManageRates: boolean; canSeeCosts: boolean;
-  canEditProducts: boolean; canManagePricing: boolean; canViewPricing: boolean; canImport: boolean; canManageOutlets: boolean;
+  canEditProducts: boolean; canManagePricing: boolean; canViewPricing: boolean; canImport: boolean; canImportInvoice?: boolean; canManageOutlets: boolean;
   canDeleteRecords?: boolean; canViewActivity?: boolean; canViewReports?: boolean; canVerify?: boolean; canStocktake?: boolean; canCount?: boolean;
 }
 /** deletableKinds: which set-up records this person may delete (or ask to delete). Missing on an older saved session, hence optional. */

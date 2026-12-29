@@ -62,6 +62,10 @@ function View() {
   };
 
   const showCostCols = costs && po.items.every((i) => i.unitCost != null);
+  // Each line can be in its own currency; it was converted at its own locked rate when the order was saved.
+  const lineCur = (l: any): string => l.currency || po.currency;
+  const lineRate = (l: any): number => (l.rateNgn ?? (lineCur(l) === po.currency ? po.exchangeRate : 1)) || 1;
+  const mixed = po.items.some((i) => (i.currency || po.currency) !== po.currency);
   const cols = [
     { head: "Product", cell: (l: any) => <><span className="font-medium">{l.name}</span><span className="block text-xs text-outline">{l.sku}</span></> },
     { head: "Unit", cell: (l: any) => l.unitName },
@@ -69,11 +73,13 @@ function View() {
     { head: "Pieces/unit", right: true, cell: (l: any) => qty(l.piecesPerUnit) },
     { head: "Pieces", right: true, cell: (l: any) => qty(l.unitQty * l.piecesPerUnit), total: (r: any[]) => qty(r.reduce((s, x) => s + x.unitQty * x.piecesPerUnit, 0)) },
     ...(showCostCols ? [
-      { head: `Cost / pc (${signOf(po.currency)} ${po.currency})`, right: true, cell: (l: any) => money(l.unitCost, po.currency, signOf(po.currency)) },
-      { head: `Line total (${po.currency})`, right: true, cell: (l: any) => money(l.unitQty * l.piecesPerUnit * l.unitCost, po.currency, signOf(po.currency)), total: (r: any[]) => money(r.reduce((s, x) => s + x.unitQty * x.piecesPerUnit * x.unitCost, 0), po.currency, signOf(po.currency)) },
+      { head: "Cost / pc", right: true, cell: (l: any) => { const c = lineCur(l); return money(l.unitCost, c, signOf(c)); } },
+      { head: "Line total", right: true, cell: (l: any) => { const c = lineCur(l); return money(l.unitQty * l.piecesPerUnit * l.unitCost, c, signOf(c)); }, total: (r: any[]) => mixed ? "" : money(r.reduce((s, x) => s + x.unitQty * x.piecesPerUnit * x.unitCost, 0), po.currency, signOf(po.currency)) },
+      ...(mixed ? [{ head: "In naira", right: true, cell: (l: any) => naira(l.unitQty * l.piecesPerUnit * l.unitCost * lineRate(l)), total: (r: any[]) => naira(r.reduce((s, x) => s + x.unitQty * x.piecesPerUnit * x.unitCost * lineRate(x), 0)) }] : []),
     ] : []),
   ];
   const fob = po.items.reduce((s, i) => s + i.unitQty * i.piecesPerUnit * (i.unitCost ?? 0), 0);
+  const fobNgn = po.items.reduce((s, i) => s + i.unitQty * i.piecesPerUnit * (i.unitCost ?? 0) * lineRate(i), 0);
   const editable = po.status === "DRAFT" && pol.canEditPOs;
   const canReceive = pol.canMoveStock && ["APPROVED", "PARTIALLY_RECEIVED"].includes(po.status);
 
@@ -100,7 +106,8 @@ function View() {
           ...(costs ? [["Currency", po.currency === "NGN" ? "NGN" : `${po.currency} (${signOf(po.currency)}1 = ₦${po.exchangeRate.toLocaleString()})`] as [string, string]] : []),
         ]} />
         <DocLines lines={po.items as any} mode={po.unitDisplay} columns={cols} />
-        {showCostCols && <p className="mt-3 text-right text-sm font-semibold">Order total: <span className="num">{money(fob, po.currency, signOf(po.currency))}</span>{po.currency !== "NGN" && <span className="ml-2 font-normal text-outline">≈ {naira(fob * po.exchangeRate)}</span>}</p>}
+        {showCostCols && <p className="mt-3 text-right text-sm font-semibold">Order total: {mixed ? <span className="num">{naira(fobNgn)}</span> : <><span className="num">{money(fob, po.currency, signOf(po.currency))}</span>{po.currency !== "NGN" && <span className="ml-2 font-normal text-outline">≈ {naira(fobNgn)}</span>}</>}</p>}
+        {showCostCols && mixed && <p className="mt-1 text-right text-xs text-outline">{[...new Set(po.items.map(lineCur))].map((c) => `${c} 1 = ₦${(po.items.find((i) => lineCur(i) === c)?.rateNgn ?? po.exchangeRate).toLocaleString()}`).join(" · ")}</p>}
         {po.notes && <p className="mt-4 text-sm text-ink-variant"><span className="label mr-2">Notes</span>{po.notes}</p>}
         <div className="mt-8 grid grid-cols-2 gap-8 text-xs text-outline"><div className="border-t border-ink pt-1">Prepared by {po.createdByName}</div><div className="border-t border-ink pt-1">Approved by {po.approvedByName ?? "—"}{po.approvedAt ? ` · ${fmtDate(po.approvedAt)}` : ""}</div></div>
       </Card>

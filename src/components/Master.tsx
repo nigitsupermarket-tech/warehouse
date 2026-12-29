@@ -11,7 +11,7 @@ import { Badge, Button, Card, ErrorBox, Field, Input, Modal, PageHeader, Select,
 
 export type FieldDef =
   | { key: string; label: string; type: "text" | "number" | "textarea"; required?: boolean; hint?: string }
-  | { key: string; label: string; type: "select"; options?: { value: string; label: string }[]; from?: { path: string; label?: (r: any) => string; blank?: string }; required?: boolean; hint?: string }
+  | { key: string; label: string; type: "select"; options?: { value: string; label: string }[]; from?: { path: string; label?: (r: any) => string; blank?: string; value?: (r: any) => string; always?: { value: string; label: string }[] }; required?: boolean; hint?: string }
   | { key: string; label: string; type: "check" };
 
 export interface MasterConfig {
@@ -32,14 +32,27 @@ function useOptions(f: Extract<FieldDef, { type: "select" }>) {
   useEffect(() => {
     if (!f.from) return;
     let alive = true;
-    get<any[]>(wh(f.from.path), undefined, { ttl: MASTER_TTL }).then((rows) => alive && setOpts([{ value: "", label: f.from!.blank ?? "—" }, ...rows.filter((r) => r.isActive !== false).map((r) => ({ value: r.id, label: f.from!.label ? f.from!.label(r) : r.name }))])).catch(() => {});
+    get<any[]>(wh(f.from.path), undefined, { ttl: MASTER_TTL }).then((rows) => {
+      if (!alive) return;
+      const seen = new Set<string>(); const out: { value: string; label: string }[] = [];
+      if (f.from!.blank !== undefined || !f.from!.value) out.push({ value: "", label: f.from!.blank ?? "—" });
+      for (const o of f.from!.always ?? []) { seen.add(o.value); out.push(o); }
+      for (const r of rows.filter((x) => x.isActive !== false)) {
+        const v = f.from!.value ? f.from!.value(r) : r.id;
+        if (seen.has(v)) continue; // several rates can exist for one currency: list the currency once
+        seen.add(v); out.push({ value: v, label: f.from!.label ? f.from!.label(r) : r.name });
+      }
+      setOpts(out);
+    }).catch(() => {});
     return () => { alive = false; };
   }, [f.from?.path]); // eslint-disable-line react-hooks/exhaustive-deps
   return opts;
 }
 function SelectField({ f, value, onChange }: { f: Extract<FieldDef, { type: "select" }>; value: any; onChange: (v: string) => void }) {
   const opts = useOptions(f);
-  return <Select value={value ?? ""} onChange={(e) => onChange(e.target.value)}>{opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select>;
+  // A value saved earlier that is no longer in the list (a currency whose rate was removed) stays visible, not silently blanked.
+  const all = value && !opts.some((o) => o.value === value) ? [...opts, { value: String(value), label: String(value) }] : opts;
+  return <Select value={value ?? ""} onChange={(e) => onChange(e.target.value)}>{all.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select>;
 }
 
 /** One screen for every simple "list + add/edit/deactivate" setup table. */

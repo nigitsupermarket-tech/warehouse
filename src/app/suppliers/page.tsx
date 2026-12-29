@@ -9,7 +9,7 @@ export default function Page() {
     ],
     fields: [
       { key: "name", label: "Name", type: "text", required: true }, { key: "country", label: "Country", type: "text" },
-      { key: "currency", label: "Invoice currency", type: "text", hint: "3-letter code, e.g. EUR" }, { key: "contact", label: "Contact person", type: "text" },
+      { key: "currency", label: "Invoice currency", hint: "Currencies from Exchange Rates", type: "select", from: { path: "/rates", blank: undefined as any, value: (r: any) => r.currency, always: [{ value: "NGN", label: "NGN · Naira" }], label: (r: any) => `${r.currency}${r.currencyName ? " · " + r.currencyName : ""}` } }, { key: "contact", label: "Contact person", type: "text" },
       { key: "phone", label: "Phone", type: "text" }, { key: "email", label: "Email", type: "text" }, { key: "address", label: "Address", type: "textarea" },
     ],
     blank: { currency: "NGN" },

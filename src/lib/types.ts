@@ -4,8 +4,8 @@ export interface Supplier { id: string; name: string; country?: string; currency
 export interface SurchargeRule { id: string; name: string; category: string; method: string; defaultAmount?: number; currency: string; requiresDocument: boolean; description?: string; isActive: boolean }
 export interface Rate { id: string; currency: string; symbol?: string | null; currencyName?: string | null; rateNgn: number; source: string; isDefault: boolean; note?: string; setByName?: string; effectiveAt: string }
 export interface Settings { baseCurrency: string; exchangeRateMode: "MANUAL" | "API"; exchangeRateApiUrl?: string; requiredUploads: string[]; expiryAlertDays: number; defaultMarkupPct: number; invoicePrefix: string; useShelves?: boolean; requireVerification?: boolean; locationAccess?: boolean; evidenceRequired?: string[]; highValueWriteoffNgn?: number | null }
-export interface POItem { productId: string; sku: string; name: string; unitTypeId?: string | null; unitName: string; piecesPerUnit: number; unitQty: number; unitCost: number; weightKg?: number | null; volumeCbm?: number | null; receivedPieces?: number }
-export interface POSurcharge { ruleId?: string | null; name: string; category: string; method: string; amount: number; currency: string; amountNgn: number; attachmentIds: string[] }
+export interface POItem { productId: string; sku: string; name: string; unitTypeId?: string | null; unitName: string; piecesPerUnit: number; unitQty: number; unitCost: number; currency?: string | null; rateNgn?: number | null; supplierCode?: string | null; weightKg?: number | null; volumeCbm?: number | null; receivedPieces?: number }
+export interface POSurcharge { ruleId?: string | null; name: string; category: string; method: string; amount: number; currency: string; rateNgn?: number | null; amountNgn: number; attachmentIds: string[] }
 export interface Route { id: string; name: string; origin?: string; destination?: string; mode: string; transitDays?: number | null; consignmentNote?: string; isActive: boolean }
 export interface Snapshot { id: string; kind: string; recordId: string; label: string; reason?: string; deletedByName: string; approvedByName?: string; deletedAt: string; restoredAt?: string; restoredByName?: string }
 export interface Activity { id: string; userName: string; userRole?: string; action: string; entity: string; label?: string; summary: string; via: string; createdAt: string }
@@ -22,3 +22,16 @@ export interface GrnLine { itemIndex: number; pieces: number; batchNo: string; e
 export interface Grn { id: string; grnNo: string; poId: string; poNumber: string; locationId: string; locationName: string; deliveryRef?: string | null; status: string; lines: GrnLine[]; recordedLines?: GrnLine[]; discrepancyPieces: number; createdByName: string; verifiedByName?: string | null; createdAt: string }
 export interface StocktakeLine { id: string; productName: string; sku: string; batchNo?: string; shelf?: string | null; line?: string | null; expectedQty?: number; liveQty?: number; countedQty?: number | null; variance?: number; kind?: string; movedDuringCount?: number; explanation?: string | null; unexpected?: boolean; photoIds?: string[] }
 export interface Stocktake { id: string; number: string; status: string; locationId: string; locationName: string; blind: boolean; assignedTo: string[]; assignedToNames: string[]; note?: string; createdByName: string; startedAt: string; submittedByName?: string; lines?: StocktakeLine[]; summary?: any; canSeeExpected?: boolean; lineCount?: number }
+
+// ── invoice import (admin) ──
+export interface InvoiceMatch { productId: string; name: string; sku: string | null; score: number; by: string }
+export interface InvoiceLine {
+  rowNo: number; supplierCode: string | null; barcode: string | null; description: string; unitQty: number; unitName: string; piecesPerUnit: number;
+  unitPrice: number; pieceCost: number; currency: string | null; amount: number | null; weightKg: number | null; warnings: string[];
+  unitTypeId: string | null; unitTypeName: string; status: "MATCHED" | "POSSIBLE" | "NEW"; match: InvoiceMatch | null; alternatives: InvoiceMatch[];
+}
+export interface InvoiceDraft {
+  source: "PDF" | "SPREADSHEET"; fileName: string; invoiceNo: string | null; invoiceDate: string | null; seller: string | null;
+  supplier: { id: string; name: string; currency: string } | null; currency: string | null; printedTotal: number | null;
+  rates: Record<string, number | null>; missingRates: string[]; lines: InvoiceLine[]; warnings: string[]; unitTypes: { id: string; name: string; piecesPer: number }[];
+}

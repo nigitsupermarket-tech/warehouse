@@ -16,7 +16,7 @@ export default function Page() {
       { key: "name", label: "Name", type: "text", required: true },
       { key: "category", label: "Category", type: "select", options: ["FREIGHT", "CUSTOMS", "STORAGE", "LOGISTICS", "OTHER"].map((v) => ({ value: v, label: v })) },
       { key: "method", label: "Spread across lines", type: "select", options: METHODS.map(([value, label]) => ({ value, label })) },
-      { key: "defaultAmount", label: "Default amount", type: "number" }, { key: "currency", label: "Currency", type: "text" },
+      { key: "defaultAmount", label: "Default amount", type: "number" }, { key: "currency", label: "Currency", hint: "Currencies from Exchange Rates", type: "select", from: { path: "/rates", blank: undefined as any, value: (r: any) => r.currency, always: [{ value: "NGN", label: "NGN · Naira" }], label: (r: any) => `${r.currency}${r.currencyName ? " · " + r.currencyName : ""}` } },
       { key: "requiresDocument", label: "A receipt must be attached when this is used", type: "check" }, { key: "description", label: "Notes", type: "textarea" },
     ],
     blank: { category: "FREIGHT", method: "VALUE", currency: "NGN" },

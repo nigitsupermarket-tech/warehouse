@@ -10,7 +10,9 @@ export type AllocMethod = "WEIGHT" | "VALUE" | "VOLUME" | "PER_UNIT" | "PER_PACK
 export interface LCItem {
   key: string;
   pieces: number;        // total pieces on the PO line
-  unitCost: number;      // supplier cost per piece, in PO currency
+  unitCost: number;      // supplier cost per piece, in `currency` (the PO currency when not set)
+  currency?: string;     // this line's own currency (mixed-currency invoices); defaults to the PO currency
+  rate?: number;         // NGN per 1 unit of `currency` for this line; defaults to the PO rate
   piecesPerUnit: number; // pieces in one pack/carton
   weightKg?: number;     // per piece
   volumeCbm?: number;    // per piece
@@ -67,12 +69,15 @@ function weightsFor(method: AllocMethod, items: LCItem[], fobNgn: number[]): num
 
 export function computeLandedCost(input: {
   items: LCItem[];
-  rate: number; // NGN per 1 unit of PO currency
+  rate: number; // NGN per 1 unit of PO currency (the fallback for lines with no rate of their own)
+  currency?: string; // PO currency, the fallback label for lines with no currency of their own
   surcharges: LCSurcharge[];
   pricing?: PricingRule;
 }) {
   const { items, rate, surcharges, pricing } = input;
-  const fobNgn = items.map((i) => r2(i.pieces * i.unitCost * rate));
+  // Each line converts at its own rate when it has one (an invoice can mix currencies), else at the PO rate.
+  const rateOf = (i: LCItem) => (i.rate != null && Number.isFinite(i.rate) && i.rate > 0 ? i.rate : rate);
+  const fobNgn = items.map((i) => r2(i.pieces * i.unitCost * rateOf(i)));
   const alloc = items.map(() => 0);
   for (const s of surcharges) {
     const parts = allocate(s.amountNgn, weightsFor(s.method, items, fobNgn));
@@ -104,6 +109,12 @@ export function computeLandedCost(input: {
   });
 
   const fobForeign = r2(items.reduce((s, i) => s + i.pieces * i.unitCost, 0));
+  // Foreign-currency totals per currency: with mixed currencies a single "foreign total" means nothing.
+  const fobByCurrency: Record<string, number> = {};
+  for (const i of items) {
+    const cur = (i.currency || input.currency || "").toUpperCase() || "?";
+    fobByCurrency[cur] = r2((fobByCurrency[cur] ?? 0) + i.pieces * i.unitCost);
+  }
   const fobTotal = r2(fobNgn.reduce((a, b) => a + b, 0));
   const surchargeNgn = r2(surcharges.reduce((s, x) => s + x.amountNgn, 0));
   const pieces = items.reduce((s, i) => s + (i.pieces > 0 ? i.pieces : 0), 0);
@@ -111,6 +122,7 @@ export function computeLandedCost(input: {
     lines,
     totals: {
       fobForeign,
+      fobByCurrency,
       fobNgn: fobTotal,
       surchargeNgn,
       landedNgn: r2(fobTotal + surchargeNgn),

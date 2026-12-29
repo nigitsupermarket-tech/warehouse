@@ -8,21 +8,21 @@ import { POItem, POSurcharge } from "@/lib/types";
 const METHOD_NOTE: Record<string, string> = { WEIGHT: "Weight pro-rata", VALUE: "Value pro-rata", VOLUME: "Volume pro-rata", PER_UNIT: "Per piece", PER_PACK: "Per pack", EQUAL: "Split equally" };
 
 /** The "Landed Cost" screen: FOB → surcharges → true cost → suggested price → margin. Pure display of computeLandedCost. */
-export function LandedPanel({ items, surcharges, rate, currency, markupPct, currentPrices, symbol }:
-  { items: POItem[]; surcharges: POSurcharge[]; rate: number; currency: string; markupPct: number; currentPrices?: Record<string, number>; symbol?: string }) {
+export function LandedPanel({ items, surcharges, rate, currency, markupPct, currentPrices, symbol, rateOf }:
+  { items: POItem[]; surcharges: POSurcharge[]; rate: number; currency: string; markupPct: number; currentPrices?: Record<string, number>; symbol?: string; rateOf?: (currency: string) => number | undefined }) {
   const r = useMemo(() => computeLandedCost({
-    items: items.map((i, idx) => ({ key: String(idx), pieces: i.unitQty * i.piecesPerUnit, unitCost: i.unitCost, piecesPerUnit: i.piecesPerUnit, weightKg: i.weightKg ?? undefined, volumeCbm: i.volumeCbm ?? undefined, currentPrice: currentPrices?.[i.productId] })),
-    rate: rate || 0,
+    items: items.map((i, idx) => ({ key: String(idx), pieces: i.unitQty * i.piecesPerUnit, unitCost: i.unitCost, piecesPerUnit: i.piecesPerUnit, weightKg: i.weightKg ?? undefined, volumeCbm: i.volumeCbm ?? undefined, currentPrice: currentPrices?.[i.productId], currency: i.currency || currency, rate: i.rateNgn ?? (i.currency && i.currency !== currency ? rateOf?.(i.currency) : undefined) })),
+    rate: rate || 0, currency,
     surcharges: surcharges.map((s) => ({ name: s.name, method: s.method as AllocMethod, amountNgn: s.amountNgn })),
     pricing: { markupPct, roundTo: 10 },
-  }), [items, surcharges, rate, markupPct, currentPrices]);
+  }), [items, surcharges, rate, currency, markupPct, currentPrices, rateOf]);
 
   const t = r.totals;
   const bySurcharge = surcharges.filter((s) => s.amountNgn > 0);
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4"><p className="label">PO base (FOB)</p><p className="mt-1 text-xl font-bold num">{naira(t.fobNgn)}</p><p className="text-xs text-ink-variant">{currency !== "NGN" ? `${money(t.fobForeign, currency, symbol)} (${currency}) @ ₦${rate}` : "Naira invoice"}</p></Card>
+        <Card className="p-4"><p className="label">PO base (FOB)</p><p className="mt-1 text-xl font-bold num">{naira(t.fobNgn)}</p><p className="text-xs text-ink-variant">{Object.keys(t.fobByCurrency ?? {}).filter((c) => c !== "NGN").length ? Object.entries(t.fobByCurrency ?? {}).filter(([c]) => c !== "NGN").map(([c, v]) => `${money(v as number, c)}`).join(" + ") + " converted at each line's rate" : "Naira invoice"}</p></Card>
         <Card className="p-4"><p className="label">Allocated surcharges</p><p className="mt-1 text-xl font-bold num text-primary">+{naira(t.surchargeNgn)}</p><p className="text-xs text-ink-variant">{bySurcharge.length} cost line(s)</p></Card>
         <Card className="p-4"><p className="label">Landed total</p><p className="mt-1 text-xl font-bold num">{naira(t.landedNgn)}</p><p className="text-xs text-ink-variant">+{pct(t.upliftPct, 2)} over FOB</p></Card>
         <Card className="p-4"><p className="label">Pieces</p><p className="mt-1 text-xl font-bold num">{qty(t.pieces)}</p><p className="text-xs text-ink-variant">Avg overhead {naira(t.avgOverheadPerPiece)} / piece</p></Card>
